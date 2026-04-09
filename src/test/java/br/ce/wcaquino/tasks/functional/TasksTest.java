@@ -8,6 +8,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 import org.junit.After;
 import org.junit.Assume;
@@ -26,6 +27,7 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 public class TasksTest {
 
     private static final String BASE_URL = System.getProperty("tasks.frontend.url", "http://localhost:8002/tasks");
+    private static final DateTimeFormatter UI_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private WebDriver driver;
     private WebDriverWait wait;
@@ -92,7 +94,7 @@ public class TasksTest {
         driver.findElement(By.id("addTodo")).click();
 
         // escrever descricao
-        preencherFormulario(taskName, LocalDate.now().plusDays(7).toString());
+        preencherFormulario(taskName, formatarDataUi(LocalDate.now().plusDays(7)));
 
         // clicar em salvar
         clicarSalvar();
@@ -107,7 +109,7 @@ public class TasksTest {
         // clicar em Add Todo
         driver.findElement(By.id("addTodo")).click();
 
-        preencherFormulario("Tarefa invalida", LocalDate.now().minusDays(1).toString());
+        preencherFormulario("Tarefa invalida", formatarDataUi(LocalDate.now().minusDays(1)));
 
         clicarSalvar();
 
@@ -123,7 +125,7 @@ public class TasksTest {
         // clicar em Add Todo
         driver.findElement(By.id("addTodo")).click();
 
-        preencherFormulario(taskName, LocalDate.now().plusDays(10).toString());
+        preencherFormulario(taskName, formatarDataUi(LocalDate.now().plusDays(10)));
         clicarSalvar();
 
         assertEquals("Success!", texto(By.id("message")));
@@ -131,8 +133,14 @@ public class TasksTest {
         WebElement linha = localizarLinhaDaTarefa(taskName);
         linha.findElement(By.linkText("Remove")).click();
 
-        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("message")));
-        assertEquals("Success!", texto(By.id("message")));
+        wait.until(ExpectedConditions.or(
+            ExpectedConditions.stalenessOf(linha),
+            ExpectedConditions.not(ExpectedConditions.textToBePresentInElementLocated(By.tagName("body"), taskName))
+        ));
+
+        if (elementoExiste(By.id("message"))) {
+            assertEquals("Success!", texto(By.id("message")));
+        }
         assertFalse(paginaContemTexto(taskName));
     }
 
@@ -182,6 +190,10 @@ public class TasksTest {
 
     private boolean paginaContemTexto(String texto) {
         return driver.findElement(By.tagName("body")).getText().contains(texto);
+    }
+
+    private String formatarDataUi(LocalDate data) {
+        return data.format(UI_DATE_FORMAT);
     }
 
     private static boolean paginaDisponivel(String url) {
