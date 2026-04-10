@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -19,18 +20,22 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.NoSuchElementException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
-import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.edge.EdgeOptions;
+import org.openqa.selenium.firefox.FirefoxOptions;
+import org.openqa.selenium.remote.RemoteWebDriver;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 public class TasksTest {
 
-    private static final String BASE_URL = System.getProperty("tasks.frontend.url", "http://localhost:8002/tasks");
+    private static final String BASE_URL = System.getProperty("tasks.frontend.url", "http://host.docker.internal:8001/tasks/");
+    private static final String GRID_URL = System.getProperty("selenium.grid.url", "http://localhost:4444");
+    private static final String BROWSER = System.getProperty("selenium.browser", "chrome");
     private static final DateTimeFormatter UI_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    private WebDriver driver;
-    private WebDriverWait wait;
+    private final ThreadLocal<WebDriver> driver = new ThreadLocal<WebDriver>();
+    private final ThreadLocal<WebDriverWait> driverWait = new ThreadLocal<WebDriverWait>();
 
     @BeforeClass
     public static void validarAmbiente() {
@@ -39,29 +44,55 @@ public class TasksTest {
 
     @Before
     public void setup() {
-        driver = acessarAplicacao();
-        wait = new WebDriverWait(driver, Duration.ofSeconds(10));
+        WebDriver webDriver = acessarAplicacao();
+        driver.set(webDriver);
+        driverWait.set(new WebDriverWait(webDriver, Duration.ofSeconds(10)));
     }
 
     public WebDriver acessarAplicacao() {
-        ChromeOptions options = new ChromeOptions();
-        options.addArguments("--start-maximized");
-        WebDriver webDriver = new ChromeDriver(options);
+        WebDriver webDriver = criarDriverRemoto();
         webDriver.manage().timeouts().implicitlyWait(Duration.ofSeconds(5));
         webDriver.navigate().to(BASE_URL);
         return webDriver;
     }
 
+    private WebDriver criarDriverRemoto() {
+        try {
+            switch (BROWSER.toLowerCase()) {
+            case "edge":
+                EdgeOptions edgeOptions = new EdgeOptions();
+                edgeOptions.addArguments("--start-maximized");
+                return new RemoteWebDriver(new URL(GRID_URL), edgeOptions);
+            case "firefox":
+                FirefoxOptions firefoxOptions = new FirefoxOptions();
+                firefoxOptions.addArguments("--width=1920");
+                firefoxOptions.addArguments("--height=1080");
+                return new RemoteWebDriver(new URL(GRID_URL), firefoxOptions);
+            case "chrome":
+                ChromeOptions chromeOptions = new ChromeOptions();
+                chromeOptions.addArguments("--start-maximized");
+                return new RemoteWebDriver(new URL(GRID_URL), chromeOptions);
+            default:
+                throw new IllegalArgumentException("Browser nao suportado para o Grid: " + BROWSER);
+            }
+        } catch (MalformedURLException e) {
+            throw new IllegalArgumentException("URL do Selenium Grid invalida: " + GRID_URL, e);
+        }
+    }
+
     @After
     public void tearDown() {
-        if (driver != null) {
-            driver.quit();
+        WebDriver webDriver = driver.get();
+        if (webDriver != null) {
+            webDriver.quit();
         }
+        driver.remove();
+        driverWait.remove();
     }
 
     @Test
     public void deveExibirElementosPrincipaisDaHome() {
-        assertEquals("Tasks", driver.getTitle());
+        assertEquals("Tasks", driver().getTitle());
         assertEquals("Tasks", texto(By.tagName("h1")));
         assertEquals("A very simple task management tool", texto(By.cssSelector("p.lead")));
         assertTrue(elementoExiste(By.id("addTodo")));
@@ -77,7 +108,7 @@ public class TasksTest {
     @Test
     public void deveAbrirTelaDeCadastroComTodosOsCampos() {
         // clicar em Add Todo
-        driver.findElement(By.id("addTodo")).click();
+        driver().findElement(By.id("addTodo")).click();
 
         assertEquals("Tasks", texto(By.tagName("h1")));
         assertTrue(elementoExiste(By.id("task")));
@@ -91,7 +122,7 @@ public class TasksTest {
         String taskName = "Teste funcional " + System.currentTimeMillis();
 
         // clicar em Add Todo
-        driver.findElement(By.id("addTodo")).click();
+        driver().findElement(By.id("addTodo")).click();
 
         // escrever descricao
         preencherFormulario(taskName, formatarDataUi(LocalDate.now().plusDays(7)));
@@ -107,7 +138,7 @@ public class TasksTest {
     @Test
     public void naoDeveSalvarTarefaComDataPassada() {
         // clicar em Add Todo
-        driver.findElement(By.id("addTodo")).click();
+        driver().findElement(By.id("addTodo")).click();
 
         preencherFormulario("Tarefa invalida", formatarDataUi(LocalDate.now().minusDays(1)));
 
@@ -123,7 +154,7 @@ public class TasksTest {
         String taskName = "Remover funcional " + System.currentTimeMillis();
 
         // clicar em Add Todo
-        driver.findElement(By.id("addTodo")).click();
+        driver().findElement(By.id("addTodo")).click();
 
         preencherFormulario(taskName, formatarDataUi(LocalDate.now().plusDays(10)));
         clicarSalvar();
@@ -133,7 +164,7 @@ public class TasksTest {
         WebElement linha = localizarLinhaDaTarefa(taskName);
         linha.findElement(By.linkText("Remove")).click();
 
-        wait.until(ExpectedConditions.or(
+        driverWait().until(ExpectedConditions.or(
             ExpectedConditions.stalenessOf(linha),
             ExpectedConditions.not(ExpectedConditions.textToBePresentInElementLocated(By.tagName("body"), taskName))
         ));
@@ -145,8 +176,8 @@ public class TasksTest {
     }
 
     private void preencherFormulario(String task, String dueDate) {
-        WebElement taskInput = driver.findElement(By.id("task"));
-        WebElement dueDateInput = driver.findElement(By.id("dueDate"));
+        WebElement taskInput = driver().findElement(By.id("task"));
+        WebElement dueDateInput = driver().findElement(By.id("dueDate"));
 
         taskInput.clear();
         taskInput.sendKeys(task);
@@ -155,16 +186,16 @@ public class TasksTest {
     }
 
     private void clicarSalvar() {
-        driver.findElement(By.id("saveButton")).click();
-        wait.until(ExpectedConditions.or(
+        driver().findElement(By.id("saveButton")).click();
+        driverWait().until(ExpectedConditions.or(
             ExpectedConditions.visibilityOfElementLocated(By.id("message")),
             ExpectedConditions.visibilityOfElementLocated(By.id("todoTable"))
         ));
     }
 
     private WebElement localizarLinhaDaTarefa(String taskName) {
-        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("todoTable")));
-        for (WebElement linha : driver.findElements(By.cssSelector("#todoTable tbody tr"))) {
+        driverWait().until(ExpectedConditions.visibilityOfElementLocated(By.id("todoTable")));
+        for (WebElement linha : driver().findElements(By.cssSelector("#todoTable tbody tr"))) {
             if (linha.getText().contains(taskName)) {
                 return linha;
             }
@@ -173,27 +204,35 @@ public class TasksTest {
     }
 
     private String texto(By by) {
-        return wait.until(ExpectedConditions.visibilityOfElementLocated(by)).getText();
+        return driverWait().until(ExpectedConditions.visibilityOfElementLocated(by)).getText();
     }
 
     private String valor(By by) {
-        return wait.until(ExpectedConditions.visibilityOfElementLocated(by)).getAttribute("value");
+        return driverWait().until(ExpectedConditions.visibilityOfElementLocated(by)).getAttribute("value");
     }
 
     private boolean elementoExiste(By by) {
         try {
-            return driver.findElement(by).isDisplayed();
+            return driver().findElement(by).isDisplayed();
         } catch (NoSuchElementException e) {
             return false;
         }
     }
 
     private boolean paginaContemTexto(String texto) {
-        return driver.findElement(By.tagName("body")).getText().contains(texto);
+        return driver().findElement(By.tagName("body")).getText().contains(texto);
     }
 
     private String formatarDataUi(LocalDate data) {
         return data.format(UI_DATE_FORMAT);
+    }
+
+    private WebDriver driver() {
+        return driver.get();
+    }
+
+    private WebDriverWait driverWait() {
+        return driverWait.get();
     }
 
     private static boolean paginaDisponivel(String url) {
