@@ -151,6 +151,20 @@ Com o plugin configurado no `pom.xml`, voce tambem pode executar os testes funci
 mvn verify "-Dskip.surefire.tests" "-Dselenium.grid.url=http://localhost:4444" "-Dselenium.browser=chrome" "-Dtasks.frontend.url=http://host.docker.internal:8001/tasks/"
 ```
 
+## Health Check separado
+
+O health check de producao foi separado em um package proprio:
+
+```text
+src/test/java/br/ce/wcaquino/tasks/prod/HealthCheckTest.java
+```
+
+Para executar apenas o health check:
+
+```powershell
+mvn verify "-Dskip.surefire.tests" "-Dit.test=br.ce.wcaquino.tasks.prod.HealthCheckTest" "-Dselenium.grid.url=http://localhost:4444" "-Dselenium.browser=chrome" "-Dtasks.frontend.url=http://host.docker.internal:8002/tasks/"
+```
+
 ## Fluxo rapido com Docker e Maven
 
 ### 1. Subir o Grid em Docker
