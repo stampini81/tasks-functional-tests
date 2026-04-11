@@ -143,6 +143,14 @@ Abrir um terminal na pasta `functional-test` e executar:
 mvn test "-Dtest=TasksTest" "-Dselenium.grid.url=http://localhost:4444" "-Dselenium.browser=chrome" "-Dtasks.frontend.url=http://host.docker.internal:8001/tasks/"
 ```
 
+## Rodar no fluxo de producao com Failsafe
+
+Com o plugin configurado no `pom.xml`, voce tambem pode executar os testes funcionais pelo ciclo `verify`:
+
+```powershell
+mvn verify "-Dskip.surefire.tests" "-Dselenium.grid.url=http://localhost:4444" "-Dselenium.browser=chrome" "-Dtasks.frontend.url=http://host.docker.internal:8001/tasks/"
+```
+
 ## Fluxo rapido com Docker e Maven
 
 ### 1. Subir o Grid em Docker
